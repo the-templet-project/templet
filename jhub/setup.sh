@@ -13,7 +13,10 @@ chmod 755 ../bin/skel
 chmod 755 ../bin/cgen
 chmod 755 ../bin/acta
 
-cd ..
+cd ../lib/opt
+curl -LO https://github.com/yhirose/cpp-httplib/raw/refs/tags/latest/httplib.h
+
+cd ../../
 git clone https://gitlab.com/everest/agent.git ./everest_agent
 
 mkdir ./everest_agent/conf 
