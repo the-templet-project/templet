@@ -5,12 +5,10 @@
 /*--------------------------------------------------------------------------*/
 
 #include <functional>
-#include <istream>
 #include <ostream>
 #include <mutex>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
 #include <cassert>
 #include <chrono>
 #include <thread>
@@ -139,13 +137,19 @@ namespace templet {
     };
 
     //   HTTP server that exposes a wal:
+    //   GET  /                            -> 200, body = "Templet application is active.",
+    //                                             header Content-Type: text/plain
     //   POST /write?tag=N  (body = blob)  -> 200, body = index
     //   GET  /read?index=N                -> 200, body = blob, header X-Tag = tag
-    //                                     -> 404 if there is no such index
+    //                                     -> 404  if there is no such index
     class stub{
     public:
         stub(wal*w,const std::string& host,int port):_wal(*w),_is_running(false){
-            
+
+           _svr.Get("/", [](const httplib::Request&, httplib::Response& res) {
+                res.set_content("Templet application is active.", "text/plain");
+            });
+
            _svr.Post("/write", [this](const httplib::Request& req, httplib::Response& res) {
                 unsigned tag, index;
                 try { tag = (unsigned)std::stoul(req.get_param_value("tag")); }

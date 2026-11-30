@@ -15,8 +15,6 @@
 /*--------------------------------------------------------------------------*/
 #pragma once
 
-#include "syncmem.hpp"
-
 #include <iomanip>
 #include <fstream>
 #include <cstdio>
@@ -520,14 +518,20 @@ namespace templet {
 	};
 
     //   HTTP server that exposes a wal:
+    //   GET  /                            -> 200, body = "Templet application is active.",
+    //                                             header Content-Type: text/plain
     //   POST /write?tag=N  (body = blob)  -> 200, body = index
     //   GET  /read?index=N                -> 200, body = blob, header X-Tag = tag
-    // 
+    //        
     class server_stub{
     public:
         server_stub(write_ahead_log*w,const std::string& host,int port):
             _wal(*w),_is_running(false)
         {      
+           _svr.Get("/", [](const httplib::Request&, httplib::Response& res) {
+                res.set_content("Templet application is active.", "text/plain");
+            });
+
            _svr.Post("/write", [this](const httplib::Request& req, httplib::Response& res) {
                 unsigned tag, index;
                 try { tag = (unsigned)std::stoul(req.get_param_value("tag")); }
@@ -549,7 +553,7 @@ namespace templet {
                 std::cerr << "cannot bind the server to host '" << host << "' port# " << port;
                 exit(EXIT_FAILURE);
             }
-        }
+      }
         ~server_stub(){ stop(); }
     public:
         void run(){

@@ -16,5 +16,8 @@ chmod 755 ~/bin/skel
 chmod 755 ~/bin/cgen
 chmod 755 ~/bin/acta
 
+cd ~/lib/opt
+curl -LO https://github.com/yhirose/cpp-httplib/raw/refs/tags/latest/httplib.h
+
 chmod 755 ~/bin/everest.sh
 ~/bin/everest.sh
