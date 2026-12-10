@@ -18,14 +18,17 @@ namespace templet {
     class map : public glob {
 	public:
 		map(wal&w): glob(w), 
-			_master(false), _size(0), _min_unprocessed_iter(0), _ready_to_map(false) { glob::init(); }
+			_master(false), _size(0), _min_unprocessed_iter(0),
+			_ready_to_map(false), _finished(false) { glob::init(); }
 		map(const std::string& filename, bool lazy = true): glob(filename,lazy), 
-			_master(false), _size(0), _min_unprocessed_iter(0), _ready_to_map(false) { glob::init(); }
+			_master(false), _size(0), _min_unprocessed_iter(0),
+			_ready_to_map(false), _finished(false) { glob::init(); }
 		map(const char filename[], bool lazy = true): glob(filename,lazy),
-			_master(false), _size(0), _min_unprocessed_iter(0), _ready_to_map(false) { glob::init(); }
+			_master(false), _size(0), _min_unprocessed_iter(0),
+			_ready_to_map(false), _finished(false) { glob::init(); }
 	public:
 		void init(unsigned size){
-			_master=true; 
+			_master=true;
 			if(_size==0) _set_size(size);
 		}
         inline void operator()(
@@ -54,77 +57,103 @@ namespace templet {
 				}
 			}	
 			else{
-				update();
 				while(!_ready_to_map){ 
 					templet::env::delay(POLLING_INTERVAL); 
 					update();
 				}
 			}
 
-			unsigned it;
-			while(_get_to_map(it)){
-				map(it);
-				std::ostringstream out;
-				save(it,out,true);
-				_write_mapped(it,out.str());
+			if(_master){
+				while(!_finished){
+					templet::env::delay(POLLING_INTERVAL); 
+					update();
+				}
+			}
+			else{
+				unsigned it;
+				while(_get_to_map(it)){
+					map(it);
+					std::ostringstream out;
+					save(it,out,true);
+					_write_mapped(it,out.str());
+				}
 			}
 		}
 	private:
 		void _set_size(unsigned size){
-			update(__set_size, [&](std::ostream&out) {
-            	out << size;
-			},
-			[this](std::istream&in, std::ostream&) {
-            	unsigned size; in >> _size;
-            	_min_unprocessed_iter=0; _ready_to_map=false; _inprocess_iters.clear();
-			});   
+			update(
+				__set_size,
+				[&](std::ostream&out) {
+            		out << size;
+				},
+				[this](std::istream&in, std::ostream&) {
+            		in >> _size;
+            		_min_unprocessed_iter=0;
+					_ready_to_map=false;
+					_inprocess_iters.clear();
+			}
+			);   
 		}
 		bool _get_to_map(unsigned& iter){
-			// добавить update
-			if(!_ready_to_map){
-				std::cerr << "logical error: !_ready_to_map in _get_to_map()";
-                exit(EXIT_FAILURE); 
-			}
-
-			if(_master){
-				if(_min_unprocessed_iter==_size) return false;
-				iter=_min_unprocessed_iter++;
-				_inprocess_iters.push_back(iter);
-				return true; 	
-			}
-			else{//worker
-				if(_min_unprocessed_iter==_size){
-					if(_inprocess_iters.empty()) return false;
-					unsigned it=_inprocess_iters.front();
-					_inprocess_iters.pop_front();
-					_inprocess_iters.push_back(it);
-					iter = it;
-					return true;
-				}
-				else{
-					iter=_min_unprocessed_iter++;
-					_inprocess_iters.push_back(iter);
-					return true;
-				} 	
-			}
+			bool ret;
+			update(
+				__get_to_map,
+				[this](std::istream&,std::ostream&out) {
+					unsigned iter;
+					if(_min_unprocessed_iter==_size){
+						if(_inprocess_iters.empty()){out << iter << ' ' << false; return;}
+						unsigned it=_inprocess_iters.front();
+						_inprocess_iters.pop_front();
+						_inprocess_iters.push_back(it);
+						iter = it;
+						{ out << iter << ' ' << true;}
+					}
+					else{
+						iter=_min_unprocessed_iter++;
+						_inprocess_iters.push_back(iter);
+						{ out << iter << ' ' << true;}
+					} 
+				},
+				[&](std::istream&in){ 
+					in >> iter >> ret; 
+				}	
+			);
+			return ret;
 		}
 		void _write_unmapped(unsigned iter,const std::string& str){
-			// добавить update
-			std::istringstream in(str);
-			_min_unprocessed_iter=iter+1;
-			_load(iter,in,false);
-			
-			if(_min_unprocessed_iter==_size){
-				_min_unprocessed_iter = 0;
-				_ready_to_map = true;
-			}
+			update(
+				__write_unmapped,
+				[&](std::ostream&out){
+					out << iter << ' ' << str;
+				},
+				[this](std::istream&in, std::ostream&){
+					unsigned iter;
+					in >> iter; _load(iter,in,false);
+					
+					_min_unprocessed_iter=iter+1;
+
+					if(_min_unprocessed_iter==_size){
+						_min_unprocessed_iter = 0;
+						_ready_to_map = true;
+					}
+				}
+			);
 		}
 		void _write_mapped(unsigned iter,const std::string& str){
-			// добавить update
-			std::istringstream in(str);
-			_load(iter,in,true);
-			auto it = std::find(_inprocess_iters.begin(),_inprocess_iters.end(),iter);
-			if(*it==iter) _inprocess_iters.erase(it);
+			update(
+				__write_mapped,
+				[&](std::ostream&out){
+					out << iter << ' ' << str;
+				},
+				[this](std::istream&in, std::ostream&){
+					unsigned iter;
+					in >> iter; _load(iter,in,true);
+					
+					auto it = std::find(_inprocess_iters.begin(),_inprocess_iters.end(),iter);
+					if(*it==iter) _inprocess_iters.erase(it);
+					if(_min_unprocessed_iter==_size && _inprocess_iters.empty()) _finished = true;
+				}
+			);
 		}
 	private:
 		enum { __set_size, __get_to_map, __write_unmapped, __write_mapped };
@@ -139,6 +168,7 @@ namespace templet {
 		bool _master;
 		unsigned _size;
 		bool _ready_to_map;
+		bool _finished;
 		unsigned _min_unprocessed_iter;
 		std::deque<unsigned> _inprocess_iters;
 	};
