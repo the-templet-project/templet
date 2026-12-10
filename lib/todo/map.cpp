@@ -26,7 +26,10 @@ int main()
         }
 
         map(
-            [&](unsigned size){ N.resize(size); NxN.resize(size); },
+            [&](unsigned size){
+                // in worker 'process'
+                if(pid!=0){N.resize(size); NxN.resize(size);} 
+            },
             [&](unsigned iter){ 
                 NxN[iter] = N[iter]*N[iter];
                 templet::fork::delay(1.0);//simulate workload

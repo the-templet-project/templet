@@ -80,6 +80,7 @@ namespace templet {
 			});   
 		}
 		bool _get_to_map(unsigned& iter){
+			// добавить update
 			if(!_ready_to_map){
 				std::cerr << "logical error: !_ready_to_map in _get_to_map()";
                 exit(EXIT_FAILURE); 
