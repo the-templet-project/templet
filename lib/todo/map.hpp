@@ -17,19 +17,33 @@ namespace templet {
 
     class map : public glob {
 	public:
-		map(wal&w): glob(w), 
+		map(wal&w): glob(w),_wal(w), 
 			_master(false), _size(0), _min_unprocessed_iter(0),
-			_ready_to_map(false), _finished(false) { glob::init(); }
-		map(const std::string& filename, bool lazy = true): glob(filename,lazy), 
-			_master(false), _size(0), _min_unprocessed_iter(0),
-			_ready_to_map(false), _finished(false) { glob::init(); }
-		map(const char filename[], bool lazy = true): glob(filename,lazy),
-			_master(false), _size(0), _min_unprocessed_iter(0),
-			_ready_to_map(false), _finished(false) { glob::init(); }
-	public:
+			_ready_to_map(false), _finished(false) {}
+		public:
 		void init(unsigned size){
 			_master=true;
-			if(_size==0) _set_size(size);
+
+			if(size==0){
+				std::cerr << "nothing to map, size=0";
+                exit(EXIT_FAILURE);
+			}
+
+			unsigned index, tag; std::string blob;
+			if(_wal.read(0, tag, blob)){
+				if(tag!=__set_size){
+					std::cerr << "cannot find map size";
+                	exit(EXIT_FAILURE);
+				}
+				return;
+			}
+		
+			std::ostringstream out; out << size;
+			_wal.write(index,__set_size, out.str());
+
+			if(index!=0) { std::cerr << "cannot initialize map size";
+                exit(EXIT_FAILURE);
+            }
 		}
         inline void operator()(
 			std::function<void(unsigned size)> init,
@@ -48,6 +62,10 @@ namespace templet {
 			= [](unsigned, std::istream&, bool) {}
 		){
 			_load = load;
+			glob::init();
+
+			while(_size==0){update();templet::env::delay(POLLING_INTERVAL);}
+			init(_size);
 
 			if(_master && !_ready_to_map){
 				while(!_ready_to_map){
@@ -80,18 +98,12 @@ namespace templet {
 			}
 		}
 	private:
-		void _set_size(unsigned size){
+		void _set_size(){
 			update(
 				__set_size,
-				[&](std::ostream&out) {
-            		out << size;
-				},
 				[this](std::istream&in, std::ostream&) {
             		in >> _size;
-            		_min_unprocessed_iter=0;
-					_ready_to_map=false;
-					_inprocess_iters.clear();
-			}
+				}
 			);   
 		}
 		bool _get_to_map(unsigned& iter){
@@ -158,12 +170,14 @@ namespace templet {
 	private:
 		enum { __set_size, __get_to_map, __write_unmapped, __write_mapped };
 		void on_init() override { 
-			_set_size(0); 
+			_set_size(); 
 			unsigned it; _get_to_map(it);
 			std::string str; _write_unmapped(0,str); _write_mapped(0,str);
 		}
 	private:
 		std::function<void(unsigned iter, std::istream&, bool mapped)> _load;
+	private:
+		wal& _wal;
 	private:
 		bool _master;
 		unsigned _size;
