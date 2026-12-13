@@ -4,8 +4,8 @@
 
 #include <iostream>
 
-const int NUM_PROC = 5;
-const int SIZE = 5;    
+const int NUM_PROC = 2;
+const int SIZE = 1;    
 
 int main()
 {
@@ -16,42 +16,39 @@ int main()
 
         templet::map map(wal);
 
-        std::vector<int> N;
+        std::vector<int> N; // for master
         std::vector<int> NxN;
+
+        int n; // for workers
+        int nxn;
 
         if(pid==0){// in master 'process'
             N.resize(SIZE); NxN.resize(SIZE);
             for(int i=0; i<SIZE; i++) N[i]=i+1;
             map.init(SIZE);
         }
-
-        //N.resize(SIZE); NxN.resize(SIZE);//////////
         
         map(
             [&](unsigned size){
-                // in worker 'process'
-                if(pid!=0){
-                    std::cout << "process #" << pid << " got size=" << size << std::endl;
-                    N.resize(size); NxN.resize(size);
-                } 
+                n = 0; nxn = 0;         
             },
             [&](unsigned iter){ 
-                NxN[iter] = N[iter]*N[iter];
+                nxn = n * n;
                 templet::fork::delay(1.0);//simulate workload
             },
             [&](unsigned iter, std::ostream& out, bool mapped) {
                 if(!mapped) out << N[iter];
-                else out << NxN[iter];
+                else out << nxn;
             },
             [&](unsigned iter, std::istream& in, bool mapped) {
-                if(!mapped) in >> N[iter];
+                if(!mapped) in >> n;
                 else in >> NxN[iter];
             }
         );
     
         if(pid==0){// in master 'process'
             for(int i=0;i<SIZE;i++)
-                std::cout << N[i] <<"^2 = " << NxN[i] << std::endl;
+                std::cout<<N[i]<<"*"<<N[i]<<"="<<NxN[i]<<std::endl;
             
             templet::walout wout(wal);
             wout(std::cout);

@@ -75,6 +75,8 @@ namespace templet {
 					templet::env::delay(POLLING_INTERVAL);
 			}
 
+			if(!_master) init(_size);
+
 			_load = load;
 			glob::init();
 			
@@ -129,7 +131,7 @@ namespace templet {
 						{ out << iter << ' ' << true;}
 					}
 					else{
-						iter=_next++;
+						unsigned iter=_next++;
 						_inprocess.push_back(iter);
 						{ out << iter << ' ' << true;}
 					} 
@@ -147,14 +149,13 @@ namespace templet {
 					out << iter << ' ' << str;
 				},
 				[this](std::istream&in, std::ostream&){
-					unsigned iter;
-					in >> iter; _load(iter,in,false);
-					
 					if(_stage!=INIT){
 						std::cerr << "_write_unmapped error: _stage!=INIT";
                 		exit(EXIT_FAILURE);
 					}
-					
+					unsigned iter;
+					in >> iter; if(!_master)_load(iter,in,false);
+
 					if(_next!=iter){
 						std::cerr << "_write_unmapped error: _next!=iter";
                 		exit(EXIT_FAILURE);
@@ -176,11 +177,11 @@ namespace templet {
 				},
 				[this](std::istream&in, std::ostream&){
 					unsigned iter;
-					in >> iter; _load(iter,in,true);
+					in >> iter; if(_master)_load(iter,in,true);
 					
-					auto it = std::find(_inprocess_iters.begin(),_inprocess_iters.end(),iter);
+					auto it = std::find(_inprocess.begin(),_inprocess.end(),iter);
 					if(*it==iter){
-						_inprocess_iters.erase(it);
+						_inprocess.erase(it);
 						_processed++;
 					}
 					
