@@ -4,8 +4,8 @@
 
 #include <iostream>
 
-const int NUM_PROC = 2;
-const int SIZE = 1;    
+const int NUM_PROC = 10;
+const int SIZE = 20;    
 
 int main()
 {
@@ -16,11 +16,8 @@ int main()
 
         templet::map map(wal);
 
-        std::vector<int> N; // for master
+        std::vector<int> N;
         std::vector<int> NxN;
-
-        int n; // for workers
-        int nxn;
 
         if(pid==0){// in master 'process'
             N.resize(SIZE); NxN.resize(SIZE);
@@ -29,31 +26,33 @@ int main()
         }
         
         map(
-            [&](unsigned size){
-                n = 0; nxn = 0;         
+            [&](unsigned size){// in worker 'processes'
+                N.resize(SIZE); NxN.resize(SIZE);        
             },
-            [&](unsigned iter){ 
-                nxn = n * n;
+            [&](unsigned iter){ // in worker 'processes'
+                NxN[iter] = N[iter] * N[iter];
                 templet::fork::delay(1.0);//simulate workload
             },
             [&](unsigned iter, std::ostream& out, bool mapped) {
-                if(!mapped) out << N[iter];
-                else out << nxn;
+                if(!mapped) out << N[iter]; // in master 'process' 
+                else out << NxN[iter];      // in worker 'processes' after each 'map'
             },
             [&](unsigned iter, std::istream& in, bool mapped) {
-                if(!mapped) in >> n;
-                else in >> NxN[iter];
+                if(!mapped) in >> N[iter];  // in worker 'processes' befor all 'map'
+                else in >> NxN[iter];       // in master 'process'
             }
         );
-    
+        
         if(pid==0){// in master 'process'
-            for(int i=0;i<SIZE;i++)
+            for(int i=0;i<SIZE;i++){
                 std::cout<<N[i]<<"*"<<N[i]<<"="<<NxN[i]<<std::endl;
-            
-            templet::walout wout(wal);
-            wout(std::cout);
+                if(SIZE>6 && i==3) break;
+            }
+            if(SIZE>6){
+                std::cout << "..." << std::endl;
+                std::cout<<N[SIZE-1]<<"*"<<N[SIZE-1]<<"="<<NxN[SIZE-1]<<std::endl;
+            }
         }
-        std::cout << "process #" << pid << " finished" << std::endl;             
     });
 
     std::cout << "Duration with " << NUM_PROC << 

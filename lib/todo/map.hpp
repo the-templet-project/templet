@@ -11,7 +11,7 @@
 #include <ostream>
 #include <deque>
 
-const double POLLING_INTERVAL = 0.5;//seconds
+const double POLLING_INTERVAL = 0.25;//seconds
 
 namespace templet {
 
@@ -32,7 +32,7 @@ namespace templet {
 			if(_wal.read(0, tag, blob))return;
 		
 			std::ostringstream out; out << size;
-			_wal.write(index,0,out.str());
+			_wal.write(index,__set_size,out.str());
 
 			if(index!=0) { 
 				std::cerr << "failed to initialize: map size duplicated";
@@ -59,7 +59,7 @@ namespace templet {
 
 			while(_size==0){
 				if(_wal.read(0, tag, blob)){
-					if(tag!=0){
+					if(tag!=__set_size){
 						std::cerr << "bag WAL: cannot find map size";
                 		exit(EXIT_FAILURE);
 					}
@@ -79,7 +79,7 @@ namespace templet {
 
 			_load = load;
 			glob::init();
-			
+
 			if(_master){
 				while(_stage==INIT){
 					std::ostringstream out;
@@ -112,6 +112,12 @@ namespace templet {
 			// _stage==READY
 		}
 	private:
+		void _set_size(){
+			update(
+				__set_size,
+				[](std::istream&, std::ostream&){}
+			);
+		}
 		bool _get_to_map(unsigned& iter){
 			bool result;
 			update(
@@ -176,12 +182,12 @@ namespace templet {
 					out << iter << ' ' << str;
 				},
 				[this](std::istream&in, std::ostream&){
-					unsigned iter;
-					in >> iter; if(_master)_load(iter,in,true);
+					unsigned iter; in >> iter; 
 					
 					auto it = std::find(_inprocess.begin(),_inprocess.end(),iter);
 					if(*it==iter){
 						_inprocess.erase(it);
+						if(_master)_load(iter,in,true);
 						_processed++;
 					}
 					
@@ -196,8 +202,9 @@ namespace templet {
 			);
 		}
 	private:
-		enum { __write_unmapped=1, __get_to_map=2,  __write_mapped=3 };
-		void on_init() override {  
+		enum { __set_size=0, __write_unmapped=1, __get_to_map=2,  __write_mapped=3 };
+		void on_init() override {
+			_set_size();  
 			unsigned it; _get_to_map(it);
 			std::string str; _write_unmapped(0,str); _write_mapped(0,str);
 		}
